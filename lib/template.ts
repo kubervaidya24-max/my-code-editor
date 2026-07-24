@@ -1,6 +1,6 @@
 export const templatePaths = {
     REACT: '/vibe-code-starters/react-ts',
-    NEXTJS: '/vibe-code-starters/nextjs-new',
+    NEXTJS: '/vibe-code-starters/nextjs',
     EXPRESS: '/vibe-code-starters/express-simple',
     VUE: '/vibe-code-starters/vue',
     HONO: '/vibe-code-starters/hono-nodejs-starter',

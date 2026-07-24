@@ -150,7 +150,11 @@ const isSelected =
     return (
       <SidebarMenuItem>
         <div className="flex items-center group">
-          <SidebarMenuButton className="flex-1">
+          <SidebarMenuButton 
+            className="flex-1 cursor-pointer" 
+            isActive={isSelected} 
+            onClick={() => onFileSelect(item as TemplateFile)}
+          >
             <File className="h-4 w-4 mr-2 shrink-0" />
             <span>{fileName}</span>
           </SidebarMenuButton>
