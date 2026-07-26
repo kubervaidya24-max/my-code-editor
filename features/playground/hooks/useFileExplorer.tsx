@@ -28,6 +28,7 @@ interface FileExplorerState {
   closeFile: (fileId: string) => void;
   closeAllFiles: () => void;
   handleAddFile: (
+    
     newFile: TemplateFile,
     parentPath: string,
     writeFileSync: (filePath: string, content: string) => Promise<void>,
@@ -82,30 +83,32 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
   setOpenFiles: (files) => set({ openFiles: files }),
   setActiveFileId: (fileId) => set({ activeFileId: fileId }),
 
-  openFile:(file)=>{
-    const fileId = generateFileId(file , get().templateData!);
-    const {openFiles} = get();
-    const existingFile = openFiles.find((f)=>f.id === fileId)
+  openFile: (file) => {
+  
+    const fileId = generateFileId(file, get().templateData!);
+    const { openFiles } = get();
+    const existingFile = openFiles.find((f) => f.id === fileId);
 
     if (existingFile) {
-        set({ activeFileId: fileId, editorContent: existingFile.content });
-        return;
-      }
+      set({ activeFileId: fileId, editorContent: existingFile.content });
+      return;
+    }
 
-      const newOpenFile: OpenFile = {
-        ...file,
-        id: fileId,
-        hasUnsavedChanges: false,
-        content: file.content || "",
-        originalContent: file.content || "",
-      };
+    const newOpenFile: OpenFile = {
+      ...file,
+      id: fileId,
+      hasUnsavedChanges: false,
+      content: file.content || "",
+      originalContent: file.content || "",
+    };
 
-      set((state) => ({
-        openFiles: [...state.openFiles, newOpenFile],
-        activeFileId: fileId,
-        editorContent: file.content || "",
-      }));
+    set((state) => ({
+      openFiles: [...state.openFiles, newOpenFile],
+      activeFileId: fileId,
+      editorContent: file.content || "",
+    }));
   },
+
 
   closeFile: (fileId) => {
     const { openFiles, activeFileId } = get();
@@ -135,6 +138,45 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
     });
   },
 
+  handleAddFile: async (newFile, parentPath, writeFileSync, instance, saveTemplateData) => {
+    const { templateData } = get();
+    if (!templateData) return;
+
+    try {
+      const updatedTemplateData = JSON.parse(JSON.stringify(templateData)) as TemplateFolder;
+      const pathParts = parentPath.split("/");
+      let currentFolder = updatedTemplateData;
+
+      for (const part of pathParts) {
+        if (part) {
+          const nextFolder = currentFolder.items.find(
+            (item) => "folderName" in item && item.folderName === part
+          ) as TemplateFolder;
+          if (nextFolder) currentFolder = nextFolder;
+        }
+      }
+
+      currentFolder.items.push(newFile);
+      set({ templateData: updatedTemplateData });
+      toast.success(`Created file: ${newFile.filename}.${newFile.fileExtension}`);
+
+      // Use the passed saveTemplateData function
+      await saveTemplateData(updatedTemplateData);
+
+      // Sync with web container
+      if (writeFileSync) {
+        const filePath = parentPath
+          ? `${parentPath}/${newFile.filename}.${newFile.fileExtension}`
+          : `${newFile.filename}.${newFile.fileExtension}`;
+        await writeFileSync(filePath, newFile.content || "");
+      }
+
+      get().openFile(newFile);
+    } catch (error) {
+      console.error("Error adding file:", error);
+      toast.error("Failed to create file");
+    }
+  },
   handleAddFolder: async (newFolder, parentPath, instance, saveTemplateData) => {
     const { templateData } = get();
     if (!templateData) return;
@@ -147,7 +189,7 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
       for (const part of pathParts) {
         if (part) {
           const nextFolder = currentFolder.items.find(
-            (item: TemplateFile | TemplateFolder) => "folderName" in item && item.folderName === part
+            (item) => "folderName" in item && item.folderName === part
           ) as TemplateFolder;
           if (nextFolder) currentFolder = nextFolder;
         }
@@ -187,14 +229,14 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
       for (const part of pathParts) {
         if (part) {
           const nextFolder = currentFolder.items.find(
-            (item: TemplateFile | TemplateFolder) => "folderName" in item && item.folderName === part
+            (item) => "folderName" in item && item.folderName === part
           ) as TemplateFolder;
           if (nextFolder) currentFolder = nextFolder;
         }
       }
 
       currentFolder.items = currentFolder.items.filter(
-        (item: TemplateFile | TemplateFolder) =>
+        (item) =>
           !("filename" in item) ||
           item.filename !== file.filename ||
           item.fileExtension !== file.fileExtension
@@ -235,20 +277,20 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
       for (const part of pathParts) {
         if (part) {
           const nextFolder = currentFolder.items.find(
-            (item: TemplateFile | TemplateFolder) => "folderName" in item && item.folderName === part
+            (item) => "folderName" in item && item.folderName === part
           ) as TemplateFolder;
           if (nextFolder) currentFolder = nextFolder;
         }
       }
 
       currentFolder.items = currentFolder.items.filter(
-        (item: TemplateFile | TemplateFolder) =>
+        (item) =>
           !("folderName" in item) || item.folderName !== folder.folderName
       );
 
       // Close all files in the deleted folder recursively
       const closeFilesInFolder = (folder: TemplateFolder, currentPath: string = "") => {
-        folder.items.forEach((item: TemplateFile | TemplateFolder) => {
+        folder.items.forEach((item) => {
           if ("filename" in item) {
             // Generate the correct file ID using the same logic as openFile
             const fileId = generateFileId(item, templateData);
@@ -298,14 +340,14 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
       for (const part of pathParts) {
         if (part) {
           const nextFolder = currentFolder.items.find(
-            (item: TemplateFile | TemplateFolder) => "folderName" in item && item.folderName === part
+            (item) => "folderName" in item && item.folderName === part
           ) as TemplateFolder;
           if (nextFolder) currentFolder = nextFolder;
         }
       }
 
       const fileIndex = currentFolder.items.findIndex(
-        (item: TemplateFile | TemplateFolder) =>
+        (item) =>
           "filename" in item &&
           item.filename === file.filename &&
           item.fileExtension === file.fileExtension
@@ -361,14 +403,14 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
       for (const part of pathParts) {
         if (part) {
           const nextFolder = currentFolder.items.find(
-            (item: TemplateFile | TemplateFolder) => "folderName" in item && item.folderName === part
+            (item) => "folderName" in item && item.folderName === part
           ) as TemplateFolder;
           if (nextFolder) currentFolder = nextFolder;
         }
       }
 
       const folderIndex = currentFolder.items.findIndex(
-        (item: TemplateFile | TemplateFolder) => "folderName" in item && item.folderName === folder.folderName
+        (item) => "folderName" in item && item.folderName === folder.folderName
       );
 
       if (folderIndex !== -1) {

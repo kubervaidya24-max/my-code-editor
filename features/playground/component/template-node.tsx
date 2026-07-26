@@ -58,7 +58,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { NewFileDialog, NewFolderDialog, RenameFolderDialog } from "./template-file-tree";
+import { NewFileDialog, NewFolderDialog, RenameFileDialog, RenameFolderDialog } from "./template-file-tree";
 
 interface TemplateFile {
   filename: string;
@@ -150,11 +150,7 @@ const isSelected =
     return (
       <SidebarMenuItem>
         <div className="flex items-center group">
-          <SidebarMenuButton 
-            className="flex-1 cursor-pointer" 
-            isActive={isSelected} 
-            onClick={() => onFileSelect?.(item as TemplateFile)}
-          >
+          <SidebarMenuButton isActive={isSelected} onClick={()=> onFileSelect?.(file)} className="flex-1">
             <File className="h-4 w-4 mr-2 shrink-0" />
             <span>{fileName}</span>
           </SidebarMenuButton>
@@ -168,7 +164,7 @@ const isSelected =
               >
                 <MoreHorizontal className="h-3 w-3" />
               </Button>
-            } />
+            }/>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={handleRename}>
                 <Edit3 className="h-4 w-4 mr-2" />
@@ -182,6 +178,34 @@ const isSelected =
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+
+        <RenameFileDialog
+          isOpen={isRenameDialogOpen}
+          onClose={() => setIsRenameDialogOpen(false)}
+          onRename={handleRenameSubmit}
+          currentFilename={file.filename}
+          currentExtension={file.fileExtension}
+        />
+
+        <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete File</AlertDialogTitle>
+              <AlertDialogDescription>
+                Are you sure you want to delete "{fileName}"? This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={confirmDelete}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              >
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </SidebarMenuItem>
     );
   } else {
@@ -252,7 +276,7 @@ const isSelected =
                 <Folder className="h-4 w-4 mr-2 shrink-0" />
                 <span>{folderName}</span>
               </SidebarMenuButton>
-            } />
+            }/>
 
             <DropdownMenu>
               <DropdownMenuTrigger render={
@@ -263,7 +287,7 @@ const isSelected =
                 >
                   <MoreHorizontal className="h-3 w-3" />
                 </Button>
-              } />
+              }/>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={handleAddFile}>
                   <FilePlus className="h-4 w-4 mr-2" />
