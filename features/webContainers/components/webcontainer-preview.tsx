@@ -146,7 +146,7 @@ const WebContainerPreview: React.FC<WebContainerPreviewProps> = ({
           terminalRef.current.writeToTerminal("📦 Installing dependencies...\r\n");
         }
         
-        const installProcess = await instance.spawn("npm", ["install"]);
+        const installProcess = await instance.spawn("npm", ["install", "--legacy-peer-deps", "--no-audit", "--no-fund"]);
 
         // Stream install output to terminal
         installProcess.output.pipeTo(
