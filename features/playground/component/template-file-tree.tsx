@@ -154,10 +154,8 @@ const TemplateFileTree = ({
           <SidebarGroupLabel>{title}</SidebarGroupLabel>
 
           <DropdownMenu>
-            <DropdownMenuTrigger>
-              <SidebarGroupAction>
-                <Plus className="h-4 w-4" />
-              </SidebarGroupAction>
+            <DropdownMenuTrigger render={<SidebarGroupAction />}>
+              <Plus className="h-4 w-4" />
             </DropdownMenuTrigger>
 
             <DropdownMenuContent align="end">

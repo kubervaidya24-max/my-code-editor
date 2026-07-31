@@ -35,7 +35,6 @@ export const PlaygroundEditor = ({
   const isAcceptingSuggestionRef = useRef(false)
   const suggestionAcceptedRef = useRef(false)
   const suggestionTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const tabCommandRef = useRef<any>(null)
 
   const generateSuggestionId = () => `suggestion-${Date.now()}-${Math.random()}`
 
@@ -193,11 +192,7 @@ export const PlaygroundEditor = ({
       cursorSmoothCaretAnimation: "on",
     })
 
-    if (tabCommandRef.current) {
-      tabCommandRef.current.dispose()
-    }
-
-    tabCommandRef.current = editor.addCommand(monaco.KeyCode.Tab, () => {
+    editor.addCommand(monaco.KeyCode.Tab, () => {
       if (isAcceptingSuggestionRef.current || suggestionAcceptedRef.current) {
         editor.trigger("keyboard", "tab", null)
         return
@@ -273,7 +268,6 @@ export const PlaygroundEditor = ({
     return () => {
       if (suggestionTimeoutRef.current) clearTimeout(suggestionTimeoutRef.current)
       if (inlineCompletionProviderRef.current) inlineCompletionProviderRef.current.dispose()
-      if (tabCommandRef.current) tabCommandRef.current.dispose()
     }
   }, [])
 
