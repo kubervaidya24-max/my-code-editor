@@ -28,6 +28,7 @@ import {
   Search,
   Filter,
   Download,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ReactMarkdown from "react-markdown";
@@ -53,6 +54,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { EnhancedCodeBlock } from "./ai-chat-code-blocks";
 import { EnhancedFilePreview } from "./file-preview";
+import { useChatModelStore, AVAILABLE_MODELS } from "./hooks/useChatModelStore";
 import "katex/dist/katex.min.css";
 
 interface FileAttachment {
@@ -191,15 +193,14 @@ const CodeSuggestionCard: React.FC<{
                 {suggestion.title}
               </h4>
               {suggestion.category && (
-                <Badge
-                  variant="outline"
+                <div
                   className={cn(
-                    "text-xs",
-                    getCategoryColor(suggestion.category)
+                    "flex flex-col gap-2 rounded-2xl px-4 py-3 shadow-sm",
+                    "bg-card border border-border/50 text-foreground"
                   )}
                 >
                   {suggestion.category}
-                </Badge>
+                </div>
               )}
               {suggestion.confidence && (
                 <Badge variant="outline" className="text-xs">
@@ -322,9 +323,10 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
   >("chat");
   const [searchTerm, setSearchTerm] = useState("");
   const [filterType, setFilterType] = useState<string>("all");
-  const [showSettings, setShowSettings] = useState(false);
-  const [autoSave, setAutoSave] = useState(true);
   const [streamResponse, setStreamResponse] = useState(true);
+  
+  const { activeModelId, setActiveModelId, getActiveModel } = useChatModelStore();
+  const activeModel = getActiveModel();
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -342,7 +344,6 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
     return () => clearTimeout(timeoutId);
   }, [messages, isLoading]);
 
-  // Enhanced language detection with more file types
   const detectLanguage = (fileName: string, content: string): string => {
     const ext = fileName.split(".").pop()?.toLowerCase();
     if (ext) {
@@ -386,7 +387,6 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
       return langMap[ext] || "text";
     }
 
-    // Enhanced content-based detection
     if (content.includes("import React") || content.includes("useState"))
       return "jsx";
     if (content.includes("interface ") || content.includes(": string"))
@@ -408,7 +408,6 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
     fileName: string,
     content: string
   ): FileAttachment["type"] => {
-    // Only allow code files
     const ext = fileName.split(".").pop()?.toLowerCase();
     if (
       [
@@ -435,7 +434,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
       ].includes(ext || "")
     )
       return "code";
-    return "code"; // fallback: treat everything as code
+    return "code";
   };
 
   const addFileAttachment = (
@@ -445,7 +444,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
   ) => {
     const language = detectLanguage(fileName, content);
     const type = detectFileType(fileName, content);
-    if (type !== "code") return; // Only allow code files
+    if (type !== "code") return;
     const newFile: FileAttachment = {
       id: Date.now().toString(),
       name: fileName,
@@ -463,7 +462,6 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
     setAttachments((prev) => prev.filter((file) => file.id !== id));
   };
 
-  // Enhanced paste detection
   const handlePaste = (e: React.ClipboardEvent) => {
     const pastedText = e.clipboardData.getData("text");
 
@@ -552,16 +550,13 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
     });
   };
 
-  // Enhanced code suggestions with more categories
   const generateCodeSuggestions = (
     content: string,
     attachments: FileAttachment[]
   ): CodeSuggestion[] => {
     const suggestions: CodeSuggestion[] = [];
 
-    // Context-aware suggestions based on active file
     if (activeFileContent && activeFileName) {
-      // Security suggestions
       if (
         content.toLowerCase().includes("security") ||
         content.toLowerCase().includes("vulnerability")
@@ -578,7 +573,6 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
         });
       }
 
-      // Performance optimization suggestions
       if (
         content.toLowerCase().includes("optimize") ||
         content.toLowerCase().includes("performance")
@@ -596,7 +590,6 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
         });
       }
 
-      // Error handling suggestions
       if (
         content.toLowerCase().includes("error") ||
         content.toLowerCase().includes("fix")
@@ -613,7 +606,6 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
         });
       }
 
-      // Type safety suggestions for TypeScript
       if (activeFileLanguage === "typescript" || activeFileLanguage === "tsx") {
         suggestions.push({
           id: "advanced-types",
@@ -628,7 +620,6 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
       }
     }
 
-    // Analyze attachments for context
     attachments.forEach((file) => {
       if (file.type === "code") {
         if (file.content.includes("TODO") || file.content.includes("FIXME")) {
@@ -696,9 +687,9 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
     }
   };
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || isLoading) return;
+  const handleSendMessage = async (msgContent?: string) => {
+    const content = msgContent || input.trim();
+    if (!content || isLoading) return;
 
     const messageType =
       chatMode === "chat"
@@ -710,7 +701,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
         : "optimization";
     const newMessage: ChatMessage = {
       role: "user",
-      content: input.trim(),
+      content: content,
       timestamp: new Date(),
       attachments: [...attachments],
       id: Date.now().toString(),
@@ -718,14 +709,13 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
     };
 
     setMessages((prev) => [...prev, newMessage]);
-    setInput("");
+    if (!msgContent) setInput("");
     setIsLoading(true);
 
     try {
-      // Prepare enhanced context
-      let contextualMessage = getChatModePrompt(chatMode, input.trim(), {
+      let contextualMessage = getChatModePrompt(chatMode, content, {
         activeFile: activeFileName,
-        activeFileContent: activeFileContent?.substring(0, 2000), // Increased context size
+        activeFileContent: activeFileContent?.substring(0, 2000),
         language: activeFileLanguage,
         cursorPosition,
       });
@@ -755,12 +745,13 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
           })),
           stream: streamResponse,
           mode: chatMode,
+          model: activeModelId,
         }),
       });
 
       if (response.ok) {
         const data = await response.json();
-        const suggestions = generateCodeSuggestions(input.trim(), attachments);
+        const suggestions = generateCodeSuggestions(content, attachments);
 
         setMessages((prev) => [
           ...prev,
@@ -822,6 +813,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
   const handleCopySuggestion = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code);
+      toast.success("Code copied to clipboard");
     } catch (err) {
       console.error("Failed to copy code:", err);
     }
@@ -830,6 +822,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
   const addCurrentFileAsContext = () => {
     if (activeFileName && activeFileContent) {
       addFileAttachment(activeFileName, activeFileContent);
+      toast.success("File added to context");
     }
   };
 
@@ -855,6 +848,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    toast.success("Chat exported");
   };
 
   const filteredMessages = messages
@@ -870,7 +864,6 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
   return (
     <TooltipProvider>
       <>
-        {/* Backdrop */}
         <div
           className={cn(
             "fixed inset-0 bg-black/50 backdrop-blur-sm z-40 transition-opacity duration-300",
@@ -879,10 +872,9 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
           onClick={onClose}
         />
 
-        {/* Side Panel */}
         <div
           className={cn(
-            "fixed right-0 top-0 h-full w-full max-w-6xl bg-zinc-950 border-l border-zinc-800 z-50 flex flex-col transition-transform duration-300 ease-out shadow-2xl",
+            "fixed right-0 top-0 h-full w-[450px] border-l border-border/50 glass-panel shadow-2xl z-50 flex flex-col transition-transform duration-300 ease-out",
             isOpen ? "translate-x-0" : "translate-x-full"
           )}
           onDrop={handleDrop}
@@ -892,7 +884,6 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
           }}
           onDragLeave={() => setDragOver(false)}
         >
-          {/* Drag overlay */}
           {dragOver && (
             <div className="absolute inset-0 bg-blue-500/20 border-2 border-dashed border-blue-400 z-10 flex items-center justify-center">
               <div className="text-center">
@@ -904,240 +895,164 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
             </div>
           )}
 
-          {/* Enhanced Header */}
-          <div className="shrink-0 border-b border-zinc-800 bg-zinc-900/80 backdrop-blur-sm">
-            <div className="flex items-center justify-between p-6">
-              <div className="flex items-center gap-3">
-                <div className="relative w-10 h-10 border rounded-full flex flex-col justify-center items-center">
-                  <Image src={"/logo.svg"} alt="Logo" width={28} height={28} />
-                </div>
-                <div>
+          <div className="shrink-0 flex items-center justify-between border-b border-border/50 px-4 py-3 glass-header">
+            <div className="flex items-center gap-3">
+              <div className="relative w-10 h-10 border rounded-full flex flex-col justify-center items-center">
+                <Image src={"/logo.svg"} alt="Logo" width={28} height={28} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
                   <h2 className="text-lg font-semibold text-zinc-100">
                     Enhanced AI Assistant
                   </h2>
-                  <p className="text-sm text-zinc-400">
-                    {activeFileName
-                      ? `Working on ${activeFileName}`
-                      : "No active file"}{" "}
-                    • {messages.length} messages
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                {activeFileName && (
-                  <Tooltip>
-                    <TooltipTrigger render = {
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={addCurrentFileAsContext}
-                        className="text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
-                      >
-                        <Plus className="h-4 w-4 mr-1" />
-                        Add Current File
-                      </Button>
-                    }/>
-                    <TooltipContent>Add current file as context</TooltipContent>
-                  </Tooltip>
-                )}
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
-                >
-                  <Paperclip className="h-4 w-4 mr-1" />
-                  Attach
-                </Button>
-
-                <DropdownMenu>
-                  <DropdownMenuTrigger render = {
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
-                    >
-                      <Settings className="h-4 w-4" />
-                    </Button>
-                  }/>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuCheckboxItem
-                      checked={autoSave}
-                      onCheckedChange={setAutoSave}
-                    >
-                      Auto-save conversations
-                    </DropdownMenuCheckboxItem>
-                    <DropdownMenuCheckboxItem
-                      checked={streamResponse}
-                      onCheckedChange={setStreamResponse}
-                    >
-                      Stream responses
-                    </DropdownMenuCheckboxItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={exportChat}>
-                      <Download className="h-4 w-4 mr-2" />
-                      Export Chat
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setMessages([])}>
-                      Clear All Messages
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={onClose}
-                  className="h-8 w-8 p-0 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-
-            {/* Enhanced Controls */}
-            <Tabs
-              value={chatMode}
-              onValueChange={(value) => setChatMode(value as any)}
-              className="px-6"
-            >
-              <div className="flex items-center justify-between mb-4">
-                <TabsList className="grid w-full grid-cols-4 max-w-md">
-                  <TabsTrigger value="chat" className="flex items-center gap-1">
-                    <MessageSquare className="h-3 w-3" />
-                    Chat
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="review"
-                    className="flex items-center gap-1"
-                  >
-                    <Code className="h-3 w-3" />
-                    Review
-                  </TabsTrigger>
-                  <TabsTrigger value="fix" className="flex items-center gap-1">
-                    <RefreshCw className="h-3 w-3" />
-                    Fix
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="optimize"
-                    className="flex items-center gap-1"
-                  >
-                    <Zap className="h-3 w-3" />
-                    Optimize
-                  </TabsTrigger>
-                </TabsList>
-
-                <div className="flex items-center gap-2">
-                  <div className="relative">
-                    <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 h-3 w-3 text-zinc-500" />
-                    <Input
-                      placeholder="Search messages..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="pl-7 h-8 w-40 bg-zinc-800/50 border-zinc-700/50"
-                    />
-                  </div>
-
                   <DropdownMenu>
-                    <DropdownMenuTrigger render = {
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                        <Filter className="h-3 w-3" />
+                    <DropdownMenuTrigger render={
+                      <Button variant="outline" size="sm" className="h-6 text-xs px-2 py-0 border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700">
+                        {activeModel?.displayName}
+                        <ChevronDown className="h-3 w-3 ml-1 opacity-50" />
                       </Button>
-                    }/>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => setFilterType("all")}>
-                        All Messages
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => setFilterType("chat")}>
-                        Chat Only
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => setFilterType("code_review")}
-                      >
-                        Code Reviews
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => setFilterType("error_fix")}
-                      >
-                        Error Fixes
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => setFilterType("optimization")}
-                      >
-                        Optimizations
-                      </DropdownMenuItem>
+                    } />
+                    <DropdownMenuContent align="start" className="w-56">
+                      {AVAILABLE_MODELS.map((model) => (
+                        <DropdownMenuItem
+                          key={model.id}
+                          onClick={() => setActiveModelId(model.id)}
+                          className={cn(activeModelId === model.id && "bg-zinc-800")}
+                        >
+                          <div className="flex flex-col">
+                            <span className="text-sm">{model.displayName}</span>
+                            <span className="text-xs text-zinc-500 capitalize">{model.provider} Provider</span>
+                          </div>
+                          {activeModelId === model.id && <Check className="h-4 w-4 ml-auto" />}
+                        </DropdownMenuItem>
+                      ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
+                <p className="text-sm text-zinc-400">
+                  {activeFileName
+                    ? `Working on ${activeFileName}`
+                    : "No active file"}
+                </p>
               </div>
-            </Tabs>
-          </div>
-
-          {/* Messages Container */}
-          <div className="flex-1 overflow-y-auto bg-zinc-950">
-            <div className="p-6 space-y-6">
-              {filteredMessages.length === 0 && !isLoading && (
-                <div className="text-center text-zinc-500 py-16">
-                  <div className="relative w-16 h-16 border rounded-full flex flex-col justify-center items-center mx-auto mb-4">
-                    <Brain className="h-8 w-8 text-zinc-400" />
-                  </div>
-                  <h3 className="text-xl font-semibold mb-3 text-zinc-300">
-                    Enhanced AI Assistant
-                  </h3>
-                  <p className="text-zinc-400 max-w-md mx-auto leading-relaxed mb-6">
-                    Advanced AI coding assistant with file attachments, code
-                    execution, smart suggestions, and comprehensive analysis
-                    capabilities.
-                  </p>
-                  <div className="grid grid-cols-2 gap-2 max-w-lg mx-auto">
-                    {[
-                      "Review my React component for performance",
-                      "Fix TypeScript compilation errors",
-                      "Optimize database query performance",
-                      "Add comprehensive error handling",
-                      "Implement security best practices",
-                      "Refactor code for better maintainability",
-                    ].map((suggestion) => (
-                      <button
-                        key={suggestion}
-                        onClick={() => setInput(suggestion)}
-                        className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-sm text-zinc-300 transition-colors text-left"
-                      >
-                        {suggestion}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {activeFileName && (
+                <Tooltip>
+                  <TooltipTrigger render = {
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={addCurrentFileAsContext}
+                      className="text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
+                    >
+                      <Plus className="h-4 w-4 mr-1" />
+                    </Button>
+                  }/>
+                  <TooltipContent>Add current file as context</TooltipContent>
+                </Tooltip>
               )}
 
-              {filteredMessages.map((msg, index) => (
-                <div key={msg.id} className="space-y-4">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                className="text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
+              >
+                <Paperclip className="h-4 w-4" />
+              </Button>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger render = {
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
+                  >
+                    <Settings className="h-4 w-4" />
+                  </Button>
+                }/>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuCheckboxItem
+                    checked={streamResponse}
+                    onCheckedChange={setStreamResponse}
+                  >
+                    Stream responses
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={exportChat}>
+                    <Download className="h-4 w-4 mr-2" />
+                    Export Chat
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setMessages([])}>
+                    Clear All Messages
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onClose}
+                className="h-8 w-8 p-0 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+
+          <Tabs
+            value={chatMode}
+            onValueChange={(value) => setChatMode(value as any)}
+            className="shrink-0 px-4 py-2"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <TabsList className="grid w-full grid-cols-4 max-w-md">
+                <TabsTrigger value="chat" className="flex items-center gap-1">
+                  Chat
+                </TabsTrigger>
+                <TabsTrigger value="review" className="flex items-center gap-1">
+                  Review
+                </TabsTrigger>
+                <TabsTrigger value="fix" className="flex items-center gap-1">
+                  Fix
+                </TabsTrigger>
+                <TabsTrigger value="optimize" className="flex items-center gap-1">
+                  Optimize
+                </TabsTrigger>
+              </TabsList>
+            </div>
+          </Tabs>
+
+          <div className="flex-1 overflow-y-auto bg-zinc-950/50">
+            <div className="p-4 space-y-6">
+              {filteredMessages.map((message, index) => (
+                <div key={message.id} className="space-y-4">
                   <div
                     className={cn(
                       "flex items-start gap-4 group",
-                      msg.role === "user" ? "justify-end" : "justify-start"
+                      message.role === "user" ? "justify-end" : "justify-start"
                     )}
                   >
-                    {msg.role === "assistant" && (
-                      <div className="relative w-10 h-10 border rounded-full flex flex-col justify-center items-center">
-                        <Brain className="h-5 w-5 text-zinc-400" />
-                      </div>
+                    {message.role === "assistant" && (
+                      <Avatar className="h-8 w-8 shrink-0">
+                        <AvatarFallback>AI</AvatarFallback>
+                      </Avatar>
                     )}
 
                     <div
                       className={cn(
-                        "max-w-[85%] rounded-xl shadow-sm",
-                        msg.role === "user"
-                          ? "bg-zinc-900/70 text-white p-4 rounded-br-md"
-                          : "bg-zinc-900/80 backdrop-blur-sm text-zinc-100 p-5 rounded-bl-md border border-zinc-800/50"
+                        "flex max-w-[85%] flex-col gap-2 rounded-2xl px-4 py-3 shadow-sm",
+                        message.role === "user"
+                          ? "bg-gradient-to-br from-primary to-accent text-primary-foreground ml-auto rounded-tr-sm"
+                          : "bg-card border border-border/50 text-foreground mr-auto rounded-tl-sm"
                       )}
                     >
-                      {msg.role === "assistant" && (
+                      {message.role === "assistant" && (
                         <MessageTypeIndicator
-                          type={msg.type}
-                          model={msg.model}
-                          tokens={msg.tokens}
+                          type={message.type}
+                          model={message.model}
+                          tokens={message.tokens}
                         />
                       )}
 
@@ -1149,7 +1064,6 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                             code: ({
                               children,
                               className,
-                              node,
                               ...props
                             }: any) => (
                               <EnhancedCodeBlock
@@ -1168,64 +1082,37 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                             ),
                           }}
                         >
-                          {msg.content}
+                          {message.content}
                         </ReactMarkdown>
                       </div>
 
-                      {/* Show attachments for user messages */}
-                      {msg.role === "user" &&
-                        msg.attachments &&
-                        msg.attachments.length > 0 && (
-                          <div className="mt-3 space-y-2">
-                            <div className="text-xs text-zinc-400 mb-2">
-                              Attached files:
-                            </div>
-                            {msg.attachments.map((file) => (
-                              <EnhancedFilePreview
-                                key={file.id}
-                                file={file}
-                                onRemove={() => {}}
-                                compact={true}
-                                onInsert={
-                                  onInsertCode
-                                    ? (code) => handleInsertCode(code)
-                                    : undefined
-                                }
-                              />
-                            ))}
-                          </div>
-                        )}
-
-                      {/* Message actions */}
-                      <div className="flex items-center justify-between mt-3 pt-2 border-t border-zinc-700/30">
-                        <div className="text-xs text-zinc-500">
-                          {msg.timestamp.toLocaleTimeString()}
-                        </div>
-                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      {message.role === "assistant" && (
+                        <div className="mt-2 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                           <Button
                             variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              navigator.clipboard.writeText(msg.content)
-                            }
-                            className="h-6 w-6 p-0 text-zinc-400 hover:text-zinc-200"
+                            size="icon"
+                            className="h-6 w-6 text-muted-foreground hover:text-foreground hover:bg-background/50"
+                            onClick={() => {
+                              navigator.clipboard.writeText(message.content);
+                              toast.success("Message copied to clipboard");
+                            }}
                           >
                             <Copy className="h-3 w-3" />
                           </Button>
                           <Button
                             variant="ghost"
-                            size="sm"
-                            onClick={() => setInput(msg.content)}
-                            className="h-6 w-6 p-0 text-zinc-400 hover:text-zinc-200"
+                            size="icon"
+                            className="h-6 w-6 text-muted-foreground hover:text-foreground hover:bg-background/50"
+                            onClick={() => handleSendMessage(message.content)}
                           >
-                            <RefreshCw className="h-3 w-3" />
+                            <RotateCcw className="h-3 w-3" />
                           </Button>
                         </div>
-                      </div>
+                      )}
                     </div>
 
-                    {msg.role === "user" && (
-                      <Avatar className="h-9 w-9 border border-zinc-700 bg-zinc-800 shrink-0">
+                    {message.role === "user" && (
+                      <Avatar className="h-8 w-8 border border-zinc-700 bg-zinc-800 shrink-0">
                         <AvatarFallback className="bg-zinc-700 text-zinc-300">
                           <User className="h-5 w-5" />
                         </AvatarFallback>

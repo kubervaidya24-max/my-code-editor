@@ -34,11 +34,11 @@ export async function POST(request: NextRequest) {
     // Analyze code context
     const context = analyzeCodeContext(fileContent, cursorLine, cursorColumn, fileName)
 
-    // Build AI prompt
-    const prompt = buildPrompt(context, suggestionType)
+    // Get FIM (Fill-in-the-Middle) parts
+    const fimParts = getFimParts(context)
 
-    // Call AI service (replace with your AI service)
-    const suggestion = await generateSuggestion(prompt)
+    // Call AI service
+    const suggestion = await generateSuggestion(fimParts, request.signal)
 
     return NextResponse.json({
       suggestion,
@@ -96,53 +96,38 @@ function analyzeCodeContext(content: string, line: number, column: number, fileN
 }
 
 /**
- * Build AI prompt based on context
+ * Extract FIM (Fill-In-the-Middle) parts for code completion
  */
-function buildPrompt(context: CodeContext, suggestionType: string): string {
-  return `You are an expert code completion assistant. Generate a ${suggestionType} suggestion.
-
-Language: ${context.language}
-Framework: ${context.framework}
-
-Context:
-${context.beforeContext}
-${context.currentLine.substring(0, context.cursorPosition.column)}|CURSOR|${context.currentLine.substring(context.cursorPosition.column)}
-${context.afterContext}
-
-Analysis:
-- In Function: ${context.isInFunction}
-- In Class: ${context.isInClass}
-- After Comment: ${context.isAfterComment}
-- Incomplete Patterns: ${context.incompletePatterns.join(", ") || "None"}
-
-Instructions:
-1. Provide only the code that should be inserted at the cursor
-2. Maintain proper indentation and style
-3. Follow ${context.language} best practices
-4. Make the suggestion contextually appropriate
-
-Generate suggestion:`
+function getFimParts(context: CodeContext): { prompt: string; suffix: string } {
+  return {
+    prompt: `${context.beforeContext}\n${context.currentLine.substring(0, context.cursorPosition.column)}`,
+    suffix: `${context.currentLine.substring(context.cursorPosition.column)}\n${context.afterContext}`
+  };
 }
 
-async function generateSuggestion(prompt: string): Promise<string> {
+async function generateSuggestion(fimParts: { prompt: string; suffix: string }, signal: AbortSignal): Promise<string> {
   try {
     // Replace this with your actual AI service call
     const response = await fetch("http://localhost:11434/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "codellama:latest",
-        prompt,
+        model: "qwen2.5-coder:1.5b",
+        prompt: fimParts.prompt,
+        suffix: fimParts.suffix,
         stream: true,
         options: {
-          temperature: 0.7,
-          max_tokens: 300,
+          temperature: 0.2,
+          num_predict: 256,
+          num_ctx: 2048,
         },
       }),
+      signal,
     })
 
     if (!response.ok) {
-      throw new Error(`AI service error: ${response.statusText}`)
+      const errorText = await response.text()
+      throw new Error(`[HTTP ${response.status}] ${response.statusText} - ${errorText}`)
     }
 
     const reader = response.body?.getReader()
@@ -170,18 +155,21 @@ async function generateSuggestion(prompt: string): Promise<string> {
     }
 
     // Clean up the suggestion
-    if (suggestion.includes("```")) {
-      const codeMatch = suggestion.match(/```[\w]*\n?([\s\S]*?)```/)
-      suggestion = codeMatch ? codeMatch[1].trim() : suggestion
+    // Aggressively strip any accidental markdown backticks
+    suggestion = suggestion.replace(/```[a-z]*\n?/gi, "")
+    suggestion = suggestion.replace(/```/g, "")
+
+    // Remove cursor markers if present (legacy fallback)
+    suggestion = suggestion.replace(/\|CURSOR\|/g, "")
+
+    return suggestion.trim()
+  } catch (error: any) {
+    if (error.name === "AbortError") {
+      console.log("AI generation aborted by client")
+      return ""
     }
-
-    // Remove cursor markers if present
-    suggestion = suggestion.replace(/\|CURSOR\|/g, "").trim()
-
-    return suggestion
-  } catch (error) {
     console.error("AI generation error:", error)
-    return "// AI suggestion unavailable"
+    return `// AI suggestion unavailable: ${error instanceof Error ? error.message : String(error)}`
   }
 }
 

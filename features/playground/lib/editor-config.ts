@@ -219,9 +219,8 @@ export const configureMonaco = (monaco: Monaco) => {
     },
   });
 
-  // Set the theme
-  monaco.editor.setTheme("modern-dark");
-  
+  // Theme is now set dynamically by the PlaygroundEditor component
+  // based on the global next-themes state.  
   // Configure additional editor settings
   monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({
     noSemanticValidation: false,
@@ -333,8 +332,7 @@ export const defaultEditorOptions: import("monaco-editor").editor.IStandaloneEdi
   },
   
   // Guides
-  renderIndentGuides: true,
-  highlightActiveIndentGuide: true,
+  guides: { indentation: true, highlightActiveIndentation: true },
   rulers: [80, 120],
   
   // Performance

@@ -2,6 +2,9 @@ export interface TemplateFile {
   filename: string;
   fileExtension: string;
   content: string;
+  githubSha?: string;
+  size?: number;
+  isLoaded?: boolean;
 }
 export interface PlaygroundData {
   id: string;

@@ -54,15 +54,16 @@ import WebContainerPreview from "@/features/webContainers/components/webcontaine
 import LoadingStep from "@/components/ui/loader";
 import { findFilePath } from "@/features/playground/lib";
 import ToggleAI from "@/features/playground/component/toggle-ai";
-import { useAISuggestions } from "@/features/ai/hooks/useAISuggestion";
+import { ThemeToggle } from "@/components/ui/toggle-theme";
+import { useGithubStore } from "@/features/github/hooks/useGithubStore";
+import { fetchBlob } from "@/features/github/lib/github-api";
 
 const Page = () => {
   const { id } = useParams<{ id: string }>();
   const [isPreviewVisible, setIsPreviewVisible] = useState(true);
+  const [isAIEnabled, setIsAIEnabled] = useState(true);
   const { playgroundData, templateData, isLoading, error, saveTemplateData } =
     usePlayground(id);
-
-  const aiSuggestion = useAISuggestions();
 
   const {
     activeFileId,
@@ -172,8 +173,40 @@ const Page = () => {
   const activeFile = openFiles.find((file) => file.id === activeFileId);
   const hasUnsavedChanges = openFiles.some((file) => file.hasUnsavedChanges);
 
-  const handleFileSelect = (file: TemplateFile) => {
+  const handleFileSelect = async (file: TemplateFile) => {
     console.log("HandlePath", file);
+    
+    if (file.githubSha && !file.isLoaded) {
+      try {
+        const { token, owner, repo } = useGithubStore.getState();
+        if (owner && repo) {
+          toast.info("Loading file from GitHub...");
+          const content = await fetchBlob(owner, repo, file.githubSha, token);
+          file.content = content;
+          file.isLoaded = true;
+          // Trigger a save so the loaded content persists to the DB and state
+          const latestTemplateData = useFileExplorer.getState().templateData;
+          if (latestTemplateData) {
+            const updated = JSON.parse(JSON.stringify(latestTemplateData));
+            const updateFileContent = (items: any[]): any[] =>
+              items.map((item) => {
+                if ("folderName" in item) return { ...item, items: updateFileContent(item.items) };
+                if (item.filename === file.filename && item.fileExtension === file.fileExtension) {
+                  return { ...item, content, isLoaded: true };
+                }
+                return item;
+              });
+            updated.items = updateFileContent(updated.items);
+            setTemplateData(updated);
+            await saveTemplateData(updated);
+          }
+        }
+      } catch (err: any) {
+        toast.error("Failed to load file: " + err.message);
+        return; // Prevent opening if it fails to load
+      }
+    }
+    
     openFile(file);
   };
 
@@ -364,9 +397,9 @@ const Page = () => {
         />
 
         <SidebarInset>
-          <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
+          <header className="flex h-16 shrink-0 items-center gap-2 px-4 glass-header sticky top-0 z-10 animate-slide-up-fade">
             <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="mr-2 h-4" />
+            <Separator orientation="vertical" className="mr-2 h-4 bg-primary/20" />
 
             <div className="flex flex-1 items-center gap-2">
               <div className="flex flex-col flex-1">
@@ -409,12 +442,8 @@ const Page = () => {
                   <TooltipContent>Save All (Ctrl+Shift+S)</TooltipContent>
                 </Tooltip>
 
-                {/* TODO: TOGGLEAI */}
-                <ToggleAI
-                  isEnabled={aiSuggestion.isEnabled}
-                  onToggle={aiSuggestion.toggleEnabled}
-                  suggestionLoading={aiSuggestion.isLoading}
-                />
+                <ToggleAI isEnabled={isAIEnabled} onToggle={setIsAIEnabled} suggestionLoading={false} />
+                <ThemeToggle />
                 <DropdownMenu>
                   <DropdownMenuTrigger render={
                     <Button size={"sm"} variant={"outline"}>
@@ -500,18 +529,6 @@ const Page = () => {
                         content={activeFile?.content || ""}
                         onContentChange={(value) =>
                           activeFileId && updateFileContent(activeFileId, value)
-                        }
-                        suggestion={aiSuggestion.suggestion}
-                        suggestionLoading={aiSuggestion.isLoading}
-                        suggestionPosition={aiSuggestion.position}
-                        onAcceptSuggestion={(editor, monaco) =>
-                          aiSuggestion.acceptSuggestion(editor, monaco)
-                        }
-                        onRejectSuggestion={(editor) =>
-                          aiSuggestion.rejectSuggestion(editor)
-                        }
-                        onTriggerSuggestion={(type, editor) =>
-                          aiSuggestion.fetchSuggestion(type, editor)
                         }
                       />
                     </ResizablePanel>

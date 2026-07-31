@@ -14,7 +14,7 @@ interface EnhancePromptRequest {
   }
 }
 
-async function generateAIResponse(messages: ChatMessage[]) {
+async function generateAIResponse(messages: ChatMessage[], modelId: string = "codellama:latest") {
   const systemPrompt = `You are an expert AI coding assistant. You help developers with:
 - Code explanations and debugging
 - Best practices and architecture advice
@@ -25,42 +25,109 @@ async function generateAIResponse(messages: ChatMessage[]) {
 Always provide clear, practical answers. When showing code, use proper formatting with language-specific syntax.
 Keep responses concise but comprehensive. Use code blocks with language specification when providing code examples.`
 
-  const fullMessages = [{ role: "system", content: systemPrompt }, ...messages]
-
-  const prompt = fullMessages.map((msg) => `${msg.role}: ${msg.content}`).join("\n\n")
-
   try {
+    // 1. OpenAI Integration
+    if (modelId.startsWith("gpt-")) {
+      const apiKey = process.env.OPENAI_API_KEY;
+      if (!apiKey) throw new Error("OPENAI_API_KEY is missing in environment variables.");
+      
+      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model: modelId,
+          messages: [{ role: "system", content: systemPrompt }, ...messages],
+          temperature: 0.7,
+          max_tokens: 1500,
+        }),
+      });
+
+      if (!response.ok) throw new Error(`OpenAI API error: ${response.status} - ${await response.text()}`);
+      const data = await response.json();
+      return data.choices?.[0]?.message?.content?.trim() || "";
+    }
+    
+    // 2. Anthropic Integration
+    if (modelId.startsWith("claude-")) {
+      const apiKey = process.env.ANTHROPIC_API_KEY;
+      if (!apiKey) throw new Error("ANTHROPIC_API_KEY is missing in environment variables.");
+      
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01"
+        },
+        body: JSON.stringify({
+          model: modelId,
+          system: systemPrompt,
+          messages: messages.map(m => ({ role: m.role, content: m.content })), // Anthropic expects clean role/content
+          max_tokens: 1500,
+          temperature: 0.7,
+        }),
+      });
+
+      if (!response.ok) throw new Error(`Anthropic API error: ${response.status} - ${await response.text()}`);
+      const data = await response.json();
+      return data.content?.[0]?.text?.trim() || "";
+    }
+
+    // 3. Google Gemini Integration
+    if (modelId.startsWith("gemini-")) {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) throw new Error("GEMINI_API_KEY is missing in environment variables.");
+      
+      // Map universal roles to Gemini roles
+      const geminiContents = messages.map(msg => ({
+        role: msg.role === "assistant" ? "model" : "user",
+        parts: [{ text: msg.content }]
+      }));
+      
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${apiKey}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: geminiContents,
+          generationConfig: { temperature: 0.7, maxOutputTokens: 1500 }
+        }),
+      });
+
+      if (!response.ok) throw new Error(`Gemini API error: ${response.status} - ${await response.text()}`);
+      const data = await response.json();
+      return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+    }
+
+    // 4. Default Local Ollama Integration
+    const fullMessages = [{ role: "system", content: systemPrompt }, ...messages]
+    const prompt = fullMessages.map((msg) => `${msg.role}: ${msg.content}`).join("\n\n")
+
     const response = await fetch("http://127.0.0.1:11434/api/generate", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "codellama:latest",
+        model: modelId,
         prompt,
         stream: false,
         options: {
           temperature: 0.7,
           top_p: 0.9,
-          max_tokens: 500,
-          num_predict: 500,
+          max_tokens: 1500,
+          num_predict: 1500,
           repeat_penalty: 1.1,
-          context_length: 2048,
+          context_length: 4096,
         },
       }),
-    })
+    });
 
-    if (!response.ok) {
-      const errorText = await response.text()
-      console.error("Error from AI model API:", errorText)
-      throw new Error(`AI model API error: ${response.status} - ${errorText}`)
-    }
-
-    const data = await response.json()
-    if (!data.response) {
-      throw new Error("No response from AI model")
-    }
-    return data.response.trim()
+    if (!response.ok) throw new Error(`Local AI API error: ${response.status} - ${await response.text()}`);
+    const data = await response.json();
+    return data.response?.trim() || "";
+    
   } catch (error) {
     console.error("AI generation error:", error)
     throw error
@@ -122,7 +189,7 @@ export async function POST(req:NextRequest){
       return NextResponse.json({ enhancedPrompt })
     }
 
-    const {message , history} = body;
+    const {message, history, model} = body;
 
     
     if (!message || typeof message !== "string") {
@@ -139,10 +206,10 @@ export async function POST(req:NextRequest){
             ["user", "assistant"].includes(msg.role),
         )
       : []
- const recentHistory = validHistory.slice(-10)
+    const recentHistory = validHistory.slice(-10)
     const messages: ChatMessage[] = [...recentHistory, { role: "user", content: message }]
 
-    const aiResponse = await generateAIResponse(messages)
+    const aiResponse = await generateAIResponse(messages, model)
   if (!aiResponse) {
       throw new Error("Empty response from AI model")
     }
