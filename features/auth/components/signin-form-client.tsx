@@ -1,13 +1,5 @@
 import React from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Chrome, Github } from "lucide-react";
 import { signIn } from "@/auth";
 
@@ -23,45 +15,41 @@ const SignInFormClient = () => {
   }
 
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader className="space-y-1">
-        <CardTitle className="text-2xl font-bold text-center">
-          Sign In
-        </CardTitle>
-        <CardDescription className="text-center">
-          Choose Your Preferred Sign-in Method
-        </CardDescription>
-      </CardHeader>
-
-      <CardContent className="grid gap-4">
+    <div className="w-full flex flex-col gap-6">
+      <div className="glass-panel p-6 rounded-2xl flex flex-col gap-4 shadow-2xl">
         <form action={handleGoogleSignIn}>
-          <Button type="submit" variant={"outline"} className="w-full">
-            <Chrome className="mr-2 h-4 w-4" />
-            <span>Sign in with google</span>
+          <Button type="submit" variant="outline" className="w-full h-12 bg-zinc-900/40 hover:bg-zinc-800/80 border-zinc-700/50 hover:border-zinc-500 transition-all hover:-translate-y-0.5">
+            <Chrome className="mr-3 h-5 w-5 text-zinc-300" />
+            <span className="text-zinc-200 font-medium">Continue with Google</span>
           </Button>
         </form>
+        <div className="relative my-2">
+          <div className="absolute inset-0 flex items-center">
+            <span className="w-full border-t border-zinc-800/60" />
+          </div>
+          <div className="relative flex justify-center text-xs uppercase font-medium">
+            <span className="bg-[#09090b] px-3 text-zinc-500 rounded-full border border-zinc-800/60">or</span>
+          </div>
+        </div>
         <form action={handleGithubSignIn}>
-          <Button type="submit" variant={"outline"} className="w-full">
-            <Github className="mr-2 h-4 w-4" />
-            <span>Sign in with Github</span>
+          <Button type="submit" variant="outline" className="w-full h-12 bg-zinc-900/40 hover:bg-zinc-800/80 border-zinc-700/50 hover:border-zinc-500 transition-all hover:-translate-y-0.5">
+            <Github className="mr-3 h-5 w-5 text-zinc-300" />
+            <span className="text-zinc-200 font-medium">Continue with GitHub</span>
           </Button>
         </form>
-      </CardContent>
+      </div>
 
-      <CardFooter>
-        <p className="text-sm text-center text-gray-500 dark:text-gray-400 w-full">
-          By signing in, you agree to our{" "}
-          <a href="#" className="underline hover:text-primary">
-            Terms of Service
-          </a>{" "}
-          and{" "}
-          <a href="#" className="underline hover:text-primary">
-            Privacy Policy
-          </a>
-          .
-        </p>
-      </CardFooter>
-    </Card>
+      <p className="text-xs text-center text-zinc-500">
+        By continuing, you agree to our{" "}
+        <a href="#" className="underline underline-offset-2 hover:text-zinc-300 transition-colors">
+          Terms of Service
+        </a>{" "}
+        and{" "}
+        <a href="#" className="underline underline-offset-2 hover:text-zinc-300 transition-colors">
+          Privacy Policy
+        </a>
+      </p>
+    </div>
   );
 };
 

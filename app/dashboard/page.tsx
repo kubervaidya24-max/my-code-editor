@@ -1,5 +1,5 @@
 import EmptyState from '@/components/ui/empty-state';
-import { deleteProjectById, duplicateProjectById, editProjectById, getAllPlaygroundForUser } from '@/features/dashboard/actions';
+import { deleteProjectById, duplicateProjectById, editProjectById, getAllPlaygroundForUser, toggleStarProject } from '@/features/dashboard/actions';
 import AddNewButton from '@/features/dashboard/components/add-new-button'
 import AddRepoButton from '@/features/dashboard/components/add-repo'
 import ProjectTable from '@/features/dashboard/components/project-table';
@@ -17,15 +17,13 @@ const Page = async() => {
         <div className='mt-10 flex flex-col justify-center items-center w-full'>
     {
         playgrounds && playgrounds.length === 0 ? (<EmptyState title='No projects Found' description='Create a new Project to get started' imageSrc='/empty-state.svg'/>) : (
-            // todo add playground table
             <ProjectTable
             // @ts-expect-error types not fully aligned yet
-            // TODO: NEED TO UPDATE THE TYPES OF THE PLAYGROUND
                 projects={playgrounds || []}
                 onDeleteProject={deleteProjectById}
                 onUpdateProject={editProjectById}
                 onDuplicateProject={duplicateProjectById}
-                 
+                onToggleStarProject={toggleStarProject}
             />
         )
     }

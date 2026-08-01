@@ -41,12 +41,8 @@ const DashboardSidebar = ({
   initialPlaygroundData: PlaygroundDataProps[];
 }) => {
   const pathname = usePathname();
-  const [starredPlaygrounds, setStarredPlayground] = useState(
-    initialPlaygroundData.filter((p) => p.starred)
-  );
-  const [recentPlaygrounds, setRecentPlaygrounds] = useState(
-    initialPlaygroundData
-  );
+  const starredPlaygrounds = initialPlaygroundData.filter((p) => p.starred);
+  const recentPlaygrounds = initialPlaygroundData;
 
   return (
     <Sidebar variant="inset" collapsible="icon" className="border-1 border-r">

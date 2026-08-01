@@ -50,6 +50,7 @@ import {
   Copy,
   Download,
   Eye,
+  Star,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Project } from "../types";
@@ -60,6 +61,7 @@ interface ProjectTableProps {
   onUpdateProject?: Function;
   onDeleteProject?: Function;
   onDuplicateProject?: Function;
+  onToggleStarProject?: Function;
 }
 
 interface EditProjectData {
@@ -72,6 +74,7 @@ export default function ProjectTable({
   onDeleteProject,
   onDuplicateProject,
   onUpdateProject,
+  onToggleStarProject,
 }: ProjectTableProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -95,6 +98,16 @@ export default function ProjectTable({
       console.error(error);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleToggleStar = async (project: Project) => {
+    if (!onToggleStarProject) return;
+    try {
+      await onToggleStarProject(project.id);
+    } catch (error) {
+      toast.error("Failed to toggle star");
+      console.error(error);
     }
   };
 
@@ -172,12 +185,17 @@ export default function ProjectTable({
               <TableRow key={project.id}>
                 <TableCell>
                   <div className="flex flex-col">
-                    <Link
-                      href={`/playground/${project.id}`}
-                      className="hover:underline"
-                    >
-                      <span className="font-semibold">{project.title}</span>
-                    </Link>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/playground/${project.id}`}
+                        className="hover:underline"
+                      >
+                        <span className="font-semibold">{project.title}</span>
+                      </Link>
+                      {project.Starmark?.[0]?.isMarked && (
+                        <Star className="h-3 w-3 fill-yellow-500 text-yellow-500" />
+                      )}
+                    </div>
                     <span className="text-sm text-gray-500 line-clamp-1">
                       {project.description}
                     </span>
@@ -219,9 +237,12 @@ export default function ProjectTable({
                       }
                     />
                     <DropdownMenuContent align="end" className="w-48">
-                      {/* 
-                      <DropdownMenuItem render={<MarkedToggleButton markedForRevision={project.Starmark[0]?.isMarked} id={project.id} />} />
-                      */}
+                      <DropdownMenuItem
+                        onClick={() => handleToggleStar(project)}
+                      >
+                        <Star className={`h-4 w-4 mr-2 ${project.Starmark?.[0]?.isMarked ? 'fill-yellow-500 text-yellow-500' : ''}`} />
+                        {project.Starmark?.[0]?.isMarked ? 'Unstar Project' : 'Star Project'}
+                      </DropdownMenuItem>
                       <DropdownMenuItem
                         render={
                           <Link

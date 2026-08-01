@@ -113,3 +113,38 @@ export const duplicateProjectById = async(id:string)=>{
         return null;
     }
 }
+
+export const toggleStarProject = async (projectId: string) => {
+    try {
+        const user = await currentUser();
+        if (!user) throw new Error("Unauthorized");
+
+        const existingMark = await db.starMark.findUnique({
+            where: {
+                userId_playgroundId: {
+                    userId: user.id,
+                    playgroundId: projectId
+                }
+            }
+        });
+
+        if (existingMark) {
+            await db.starMark.update({
+                where: { id: existingMark.id },
+                data: { isMarked: !existingMark.isMarked }
+            });
+        } else {
+            await db.starMark.create({
+                data: {
+                    userId: user.id,
+                    playgroundId: projectId,
+                    isMarked: true
+                }
+            });
+        }
+
+        revalidatePath("/dashboard");
+    } catch (error) {
+        console.error(error);
+    }
+}
