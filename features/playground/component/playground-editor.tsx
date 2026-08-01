@@ -1,182 +1,27 @@
 "use client"
 
-import { useRef, useEffect, useCallback } from "react"
+import { useRef, useEffect } from "react"
 import Editor, { type Monaco } from "@monaco-editor/react"
 import { TemplateFile } from "../types"
 import { configureMonaco, defaultEditorOptions, getEditorLanguage } from "../lib/editor-config"
+import { registerCompletion, type CompletionRegistration } from "monacopilot"
+import { useTheme } from "next-themes"
 
 interface PlaygroundEditorProps {
   activeFile: TemplateFile | undefined
   content: string
   onContentChange: (value: string) => void
-  suggestion: string | null
-  suggestionLoading: boolean
-  suggestionPosition: { line: number; column: number } | null
-  onAcceptSuggestion: (editor: any, monaco: any) => void
-  onRejectSuggestion: (editor: any) => void
-  onTriggerSuggestion: (type: string, editor: any) => void
 }
 
 export const PlaygroundEditor = ({
   activeFile,
   content,
   onContentChange,
-  suggestion,
-  suggestionLoading,
-  suggestionPosition,
-  onAcceptSuggestion,
-  onRejectSuggestion,
-  onTriggerSuggestion,
 }: PlaygroundEditorProps) => {
   const editorRef = useRef<any>(null)
   const monacoRef = useRef<Monaco | null>(null)
-  const inlineCompletionProviderRef = useRef<any>(null)
-  const currentSuggestionRef = useRef<{ text: string; id: string } | null>(null)
-  const isAcceptingSuggestionRef = useRef(false)
-  const suggestionAcceptedRef = useRef(false)
-  const suggestionTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-
-  const generateSuggestionId = () => `suggestion-${Date.now()}-${Math.random()}`
-
-  const createInlineCompletionProvider = useCallback(
-    (monaco: Monaco) => ({
-      provideInlineCompletions: () => {
-        if (!suggestion || isAcceptingSuggestionRef.current || suggestionAcceptedRef.current) {
-          return { items: [] }
-        }
-
-        const suggestionId = generateSuggestionId()
-        currentSuggestionRef.current = {
-          text: suggestion,
-          id: suggestionId,
-        }
-
-        const cleanSuggestion = suggestion.replace(/\r/g, "")
-
-        return {
-          items: [
-            {
-              insertText: cleanSuggestion,
-              range: new monaco.Range(
-                editorRef.current.getPosition().lineNumber,
-                editorRef.current.getPosition().column,
-                editorRef.current.getPosition().lineNumber,
-                editorRef.current.getPosition().column
-              ),
-              kind: monaco.languages.CompletionItemKind.Snippet,
-              label: "AI Suggestion",
-              detail: "AI-generated suggestion",
-              documentation: "Press Tab to accept",
-              sortText: "0000",
-              filterText: "",
-              // Prevent Monaco from inserting text itself
-              insertTextRules: monaco.languages.CompletionItemInsertTextRule.KeepWhitespace,
-            },
-          ],
-        }
-      },
-      freeInlineCompletions: () => {},
-    }),
-    [suggestion]
-  )
-
-  const clearCurrentSuggestion = useCallback(() => {
-    currentSuggestionRef.current = null
-    suggestionAcceptedRef.current = false
-    if (editorRef.current) {
-      editorRef.current.trigger("ai", "editor.action.inlineSuggest.hide", null)
-    }
-  }, [])
-
-  const acceptCurrentSuggestion = useCallback(() => {
-    if (!editorRef.current || !monacoRef.current || !currentSuggestionRef.current) return false
-    if (isAcceptingSuggestionRef.current || suggestionAcceptedRef.current) return false
-
-    isAcceptingSuggestionRef.current = true
-    suggestionAcceptedRef.current = true
-
-    try {
-      const editor = editorRef.current
-      const monaco = monacoRef.current
-      const cleanSuggestionText = currentSuggestionRef.current.text.replace(/\r/g, "")
-      const position = editor.getPosition()
-
-      // Safety: Prevent duplicate if already inserted
-      const modelTextAtCursor = editor.getModel().getValueInRange(
-        new monaco.Range(
-          position.lineNumber,
-          position.column,
-          position.lineNumber,
-          position.column + cleanSuggestionText.length
-        )
-      )
-
-      if (modelTextAtCursor === cleanSuggestionText) {
-        console.log("Suggestion already inserted at cursor")
-        return false
-      }
-
-      const range = new monaco.Range(
-        position.lineNumber,
-        position.column,
-        position.lineNumber,
-        position.column
-      )
-
-      editor.executeEdits("ai-suggestion", [
-        { range, text: cleanSuggestionText, forceMoveMarkers: true },
-      ])
-
-      const lines = cleanSuggestionText.split("\n")
-      const endLine = position.lineNumber + lines.length - 1
-      const endColumn =
-        lines.length === 1 ? position.column + cleanSuggestionText.length : lines[lines.length - 1].length + 1
-
-      editor.setPosition({ lineNumber: endLine, column: endColumn })
-
-      clearCurrentSuggestion()
-      onAcceptSuggestion(editor, monaco)
-
-      return true
-    } catch (e) {
-      console.error("Error accepting suggestion", e)
-      return false
-    } finally {
-      isAcceptingSuggestionRef.current = false
-      setTimeout(() => {
-        suggestionAcceptedRef.current = false
-      }, 1000)
-    }
-  }, [onAcceptSuggestion, clearCurrentSuggestion])
-
-  useEffect(() => {
-    if (!editorRef.current || !monacoRef.current) return
-
-    if (inlineCompletionProviderRef.current) {
-      inlineCompletionProviderRef.current.dispose()
-    }
-
-    currentSuggestionRef.current = null
-
-    if (suggestion) {
-      const language = getEditorLanguage(activeFile?.fileExtension || "")
-      const provider = createInlineCompletionProvider(monacoRef.current)
-
-      inlineCompletionProviderRef.current =
-        monacoRef.current.languages.registerInlineCompletionsProvider(language, provider)
-
-      setTimeout(() => {
-        editorRef.current?.trigger("ai", "editor.action.inlineSuggest.trigger", null)
-      }, 50)
-    }
-
-    return () => {
-      if (inlineCompletionProviderRef.current) {
-        inlineCompletionProviderRef.current.dispose()
-        inlineCompletionProviderRef.current = null
-      }
-    }
-  }, [suggestion, activeFile, createInlineCompletionProvider])
+  const completionRegistrationRef = useRef<CompletionRegistration | null>(null)
+  const { resolvedTheme } = useTheme()
 
   const handleEditorDidMount = (editor: any, monaco: Monaco) => {
     editorRef.current = editor
@@ -192,101 +37,123 @@ export const PlaygroundEditor = ({
       cursorSmoothCaretAnimation: "on",
     })
 
-    editor.addCommand(monaco.KeyCode.Tab, () => {
-      if (isAcceptingSuggestionRef.current || suggestionAcceptedRef.current) {
-        editor.trigger("keyboard", "tab", null)
-        return
-      }
+    // Set initial theme based on next-themes
+    if (resolvedTheme === "dark") {
+      monaco.editor.setTheme("modern-dark")
+    } else if (resolvedTheme === "hc-black") {
+      monaco.editor.setTheme("hc-black")
+    } else {
+      monaco.editor.setTheme("vs")
+    }
 
-      if (currentSuggestionRef.current) {
-        const accepted = acceptCurrentSuggestion()
-        if (accepted) return
-      }
-
-      editor.trigger("keyboard", "tab", null)
-    })
-
-    editor.addCommand(monaco.KeyCode.Escape, () => {
-      if (currentSuggestionRef.current) {
-        onRejectSuggestion(editor)
-        clearCurrentSuggestion()
-      }
-    })
-
-    editor.onDidChangeCursorPosition(() => {
-      if (suggestionTimeoutRef.current) clearTimeout(suggestionTimeoutRef.current)
-
-      if (!isAcceptingSuggestionRef.current && !suggestionLoading && !currentSuggestionRef.current) {
-        suggestionTimeoutRef.current = setTimeout(() => {
-          onTriggerSuggestion("completion", editor)
-        }, 300)
-      }
-    })
-
-    editor.onDidChangeModelContent((e: any) => {
-      if (isAcceptingSuggestionRef.current) return
-
-      if (currentSuggestionRef.current && !suggestionAcceptedRef.current && e.changes.length > 0) {
-        const change = e.changes[0]
-        if (
-          change.text === currentSuggestionRef.current.text ||
-          change.text === currentSuggestionRef.current.text.replace(/\r/g, "")
-        ) {
-          return
-        }
-        clearCurrentSuggestion()
-      }
-
-      const triggers = ["\n", "{", ".", "=", "(", ",", ":", ";"]
-      if (e.changes.length > 0 && triggers.includes(e.changes[0].text)) {
-        setTimeout(() => {
-          if (editorRef.current && !currentSuggestionRef.current && !suggestionLoading) {
-            onTriggerSuggestion("completion", editorRef.current)
-          }
-        }, 100)
-      }
-    })
-
-    updateEditorLanguage()
+    setupMonacopilot()
   }
 
-  const updateEditorLanguage = () => {
-    if (!activeFile || !editorRef.current || !monacoRef.current) return
-    const language = getEditorLanguage(activeFile.fileExtension || "")
+  const setupMonacopilot = () => {
+    if (!editorRef.current || !monacoRef.current) return
+
+    const language = activeFile ? getEditorLanguage(activeFile.fileExtension || "") : "plaintext"
+    
     try {
       monacoRef.current.editor.setModelLanguage(editorRef.current.getModel(), language)
     } catch (e) {
       console.warn("Failed to switch language", e)
     }
+
+    if (completionRegistrationRef.current) {
+      completionRegistrationRef.current.deregister()
+    }
+
+    completionRegistrationRef.current = registerCompletion(monacoRef.current, editorRef.current, {
+      language,
+      endpoint: "/api/code-suggestion",
+      trigger: "onTyping",
+      onCompletionRequested: (params) => {
+        console.log(`[Monacopilot][${language}] onCompletionRequested`, params);
+      },
+      triggerIf: (params) => {
+        console.log(`[Monacopilot][${language}] triggerIf evaluated`, params);
+        return true;
+      },
+      requestHandler: async (params) => {
+        try {
+          const abortController = new AbortController()
+          if ((params as any).cancellation) {
+            (params as any).cancellation.onCancellationRequested(() => abortController.abort())
+          }
+
+          console.log(`[Monacopilot][${language}] Request handler triggered`, params)
+          const position = editorRef.current.getPosition()
+          const model = editorRef.current.getModel()
+          if (!position || !model) {
+            console.log("[Monacopilot] No position or model")
+            return { completion: null }
+          }
+
+          const payload = {
+            fileContent: model.getValue(),
+            cursorLine: position.lineNumber - 1,
+            cursorColumn: position.column - 1,
+            suggestionType: "completion",
+          }
+
+          console.log("[Monacopilot] Fetching with payload:", payload)
+          const response = await fetch("/api/code-suggestion", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: abortController.signal
+          })
+
+          if (!response.ok) {
+            throw new Error(`API responded with status ${response.status}`)
+          }
+
+          const data = await response.json()
+          if (data.suggestion) {
+            const sanitizedSuggestion = data.suggestion.trim().replace(/^\d+:\s*/gm, "")
+            return { completion: sanitizedSuggestion }
+          }
+          return { completion: null }
+        } catch (error: any) {
+          if (error.name === "AbortError") {
+            console.log(`[Monacopilot][${language}] Request aborted`)
+            return { completion: null }
+          }
+          console.error("[Monacopilot] Error fetching code suggestion:", error)
+          return { completion: null }
+        }
+      },
+    })
   }
 
   useEffect(() => {
-    updateEditorLanguage()
+    setupMonacopilot()
   }, [activeFile])
 
   useEffect(() => {
     return () => {
-      if (suggestionTimeoutRef.current) clearTimeout(suggestionTimeoutRef.current)
-      if (inlineCompletionProviderRef.current) inlineCompletionProviderRef.current.dispose()
+      if (completionRegistrationRef.current) {
+        completionRegistrationRef.current.deregister()
+      }
     }
   }, [])
 
+  // Sync theme changes dynamically
+  useEffect(() => {
+    if (!monacoRef.current) return
+    
+    if (resolvedTheme === "dark") {
+      monacoRef.current.editor.setTheme("modern-dark")
+    } else if (resolvedTheme === "hc-black") {
+      monacoRef.current.editor.setTheme("hc-black")
+    } else {
+      monacoRef.current.editor.setTheme("vs")
+    }
+  }, [resolvedTheme])
+
   return (
     <div className="h-full relative">
-      {suggestionLoading && (
-        <div className="absolute top-2 right-2 z-10 bg-red-100 dark:bg-red-900 px-2 py-1 rounded text-xs text-red-700 dark:text-red-300 flex items-center gap-1">
-          <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
-          AI thinking...
-        </div>
-      )}
-
-      {currentSuggestionRef.current && !suggestionLoading && (
-        <div className="absolute top-2 right-2 z-10 bg-green-100 dark:bg-green-900 px-2 py-1 rounded text-xs text-green-700 dark:text-green-300 flex items-center gap-1">
-          <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-          Press Tab to accept AI suggestion
-        </div>
-      )}
-
       <Editor
         height="100%"
         value={content}

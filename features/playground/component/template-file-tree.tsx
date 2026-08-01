@@ -60,6 +60,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import TemplateNode from "./template-node";
+import { SourceControlPanel } from "@/features/github/components/source-control-panel";
 
 // Using the provided interfaces
 interface TemplateFile {
@@ -207,6 +208,9 @@ const TemplateFileTree = ({
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        
+        <SourceControlPanel />
+        
       </SidebarContent>
       <SidebarRail/>
 
