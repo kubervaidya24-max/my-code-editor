@@ -67,18 +67,17 @@ const ToggleAI = ({
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render = {
+        <DropdownMenuTrigger render={
           <Button
             size={"sm"}
             variant={isEnabled ? "default" : "outline"}
             className={cn(
               "relative gap-2 h-8 px-3 text-sm font-medium transition-all duration-200",
               isEnabled
-                ? "bg-zinc-900 hover:bg-zinc-800 txet-zinc-50 border-zinc-800 dark:bg-zinc-50 dark:hover:bg-zinc-200 dark:text-zinc-900 dark:border-zinc-200"
+                ? "bg-zinc-900 hover:bg-zinc-800 text-zinc-50 border-zinc-800 dark:bg-zinc-50 dark:hover:bg-zinc-200 dark:text-zinc-900 dark:border-zinc-200"
                 : "bg-background hover:bg-accent text-foreground border-border",
               suggestionLoading && "opacity-75"
             )}
-            onClick={(e) => e.preventDefault()}
           >
             {suggestionLoading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -92,7 +91,7 @@ const ToggleAI = ({
               <div className="w-2 h-2 bg-red-500 rounded-full animate-spin" />
             )}
           </Button>
-        }/>
+        } />
         <DropdownMenuContent align="end" className="w-72">
           <DropdownMenuGroup>
             <DropdownMenuLabel className="flex items-center justify-between py-2">
@@ -129,7 +128,11 @@ const ToggleAI = ({
           <DropdownMenuSeparator />
 
           <DropdownMenuItem
-            onClick={() => onToggle(!isEnabled)}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onToggle(!isEnabled);
+            }}
             className="py-2.5 cursor-pointer"
           >
             <div className="flex items-center justify-between w-full">
